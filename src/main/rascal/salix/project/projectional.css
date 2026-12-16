@@ -1,0 +1,174 @@
+/* Styles for salix-projectional editors. Node classes: .node, .prod-<label>, .sort-<Sort>,
+   .lex, .lit (.kw / .op), .hole, .error, .list, .block, .sel, .buffer */
+
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  color: #1d2330;
+  background: #f6f7f9;
+}
+
+.proj {
+  display: grid;
+  grid-template-columns: 1fr 18em;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+}
+
+.proj-header {
+  grid-column: 1 / 3;
+  padding: .5em 1em;
+  border-bottom: 1px solid #dde1e7;
+  background: white;
+  display: flex;
+  gap: 1.5em;
+  align-items: baseline;
+}
+
+.proj-header h1 {
+  font-size: 1.05em;
+  margin: 0;
+}
+
+.proj-crumbs { color: #5b6475; font-size: .9em; }
+.proj-crumbs span + span::before { content: " › "; color: #a0a7b4; }
+
+.proj-editor {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 15px;
+  line-height: 1.9;
+  padding: 1em 1.5em;
+  overflow: auto;
+  outline: none;
+  background: white;
+  margin: 1em;
+  border-radius: 6px;
+  border: 1px solid #dde1e7;
+  cursor: default;
+}
+
+.proj-editor:focus { border-color: #8fb0ef; box-shadow: 0 0 0 3px #e2ebfb; }
+
+.proj-editor .node { border-radius: 3px; padding: 1px 0; }
+.proj-editor .node:hover:not(:has(.node:hover)) { background: #f1f3f7; }
+
+.proj-editor .lit.kw { color: #8a3ab9; font-weight: 600; }
+.proj-editor .lit.op { color: #5b6475; }
+.proj-editor .lex { color: #1f4fa3; }
+.proj-editor .sort-Num .lex, .proj-editor .lex-Num, .proj-editor .lex-Str { color: #0b7a55; }
+
+.proj-editor .hole {
+  color: #8a93a3;
+  background: #eef1f5;
+  border: 1px dashed #c3cad6;
+  padding: 0 .3em;
+  font-style: italic;
+  font-size: .9em;
+}
+
+.proj-editor .list.empty {
+  color: #b4bac5;
+  font-size: .8em;
+  font-style: italic;
+}
+
+.proj-editor .error {
+  color: #b42318;
+  text-decoration: underline wavy #e5484d;
+}
+
+.proj-editor .block { display: block; }
+.proj-editor .block.indent { padding-left: 1.6em; }
+.proj-editor .line { display: block; }
+
+.proj-editor .sel,
+.proj-editor .sel:hover:not(:has(.node:hover)) {
+  background: #dbe7ff;
+  box-shadow: 0 0 0 1.5px #3b74e0;
+}
+.proj-editor .hole.sel { border-color: #3b74e0; }
+
+.proj-editor .buffer {
+  color: #1d2330;
+  background: #fff4c2;
+  font-style: normal;
+  padding: 0 .1em;
+}
+.proj-editor .caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.1em;
+  vertical-align: text-bottom;
+  background: #1d2330;
+  animation: proj-blink 1s steps(1) infinite;
+}
+@keyframes proj-blink { 50% { opacity: 0; } }
+
+.proj-side {
+  grid-row: 2 / 4;
+  grid-column: 2;
+  border-left: 1px solid #dde1e7;
+  background: white;
+  overflow: auto;
+  padding: .5em 1em;
+  font-size: .9em;
+}
+
+.proj-side h2 {
+  font-size: .8em;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #5b6475;
+  margin: 1em 0 .4em;
+}
+
+.proj-palette button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: .85em;
+  margin: 2px 0;
+  padding: 3px 6px;
+  border: 1px solid #dde1e7;
+  border-radius: 4px;
+  background: #fafbfc;
+  cursor: pointer;
+}
+.proj-palette button:hover { background: #eef3fd; border-color: #8fb0ef; }
+.proj-palette .hint { color: #5b6475; font-style: italic; }
+
+.proj-keys { color: #5b6475; line-height: 1.6; }
+.proj-keys kbd {
+  font-family: ui-monospace, monospace;
+  font-size: .85em;
+  background: #eef1f5;
+  border: 1px solid #d5dae2;
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.proj-bottom {
+  margin: 0 1em 1em;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1em;
+  font-size: .85em;
+}
+
+.proj-bottom pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: white;
+  border: 1px solid #dde1e7;
+  border-radius: 6px;
+  padding: .6em .8em;
+  margin: .3em 0 0;
+  max-height: 9em;
+  overflow: auto;
+}
+
+.proj-status { font-size: .9em; }
+.proj-status .ok { color: #0b7a55; }
+.proj-status .bad { color: #b42318; }
+.proj-msg { color: #b42318; }
