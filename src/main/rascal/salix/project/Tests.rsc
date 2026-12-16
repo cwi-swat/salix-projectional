@@ -158,7 +158,7 @@ test bool customOp() {
   return shape(current(typeText(c, initEd(hole(sort("Exp"))), "x+x"))) == "add(var(y),var(y))";
 }
 
-// configuration: the example from doc/README.md, `;` also starts a new statement
+// configuration: the example from README.md, `;` also starts a new statement
 test bool customSemicolon() {
   Config c = progCfg;
   c.custom = Maybe[Ed] (Config c2, EditOp op, Ed e) {

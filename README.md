@@ -4,7 +4,7 @@ Projectional (structure) editors for any Rascal context-free grammar, rendered w
 The editor works directly on Rascal parse trees: every edit in the UI is an update of a
 `Tree`, and the result is always available as an ordinary parse tree (possibly with holes).
 
-The design follows Sufrin & de Moor, *Modeless Structure Editing* (`modeless-structure-editing.pdf`).
+The design follows Sufrin & de Moor, *Modeless Structure Editing* (`doc/modeless-structure-editing.pdf`).
 
 ## Quick start
 

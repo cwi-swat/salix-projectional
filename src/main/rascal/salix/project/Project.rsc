@@ -12,7 +12,7 @@ Import this module to get the whole public API:
 * `projectionalApp` / `projectionalWebApp` give the Salix app to embed elsewhere;
 * `initEd`, `apply`, and `current` run the editing model without a UI.
 
-See `doc/README.md` for the design, and `salix::project::demo::Demo` for an example.
+See `README.md` for the design, and `salix::project::demo::Demo` for an example.
 }
 module salix::project::Project
 
