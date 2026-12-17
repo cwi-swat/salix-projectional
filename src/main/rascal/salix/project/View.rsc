@@ -8,12 +8,17 @@ Every node of the parse tree is rendered as a (clickable) element, determined on
   indented when nested) if `Config.isBlock` says so.
 
 Nodes are identified by their raw path, i.e. the structural indices from the root.
+
+When analyses are hooked up (see `salix::project::Analysis`), nodes with messages are underlined
+(with the messages as tooltip), the definitions and uses related to the selection are highlighted,
+and side panels show what is known about the selection, the problems, and the outline.
 }
 module salix::project::View
 
 import salix::project::Grammar;
 import salix::project::Zipper;
 import salix::project::Edit;
+import salix::project::Analysis;
 
 import salix::HTML;
 import salix::Node;
@@ -24,6 +29,7 @@ import util::Maybe;
 import List;
 import Set;
 import String;
+import Message;
 
 data Msg
   = keyMsg(str key)
@@ -43,11 +49,27 @@ Attr onProjPaste(Msg(str) f) = event("paste", handler("projPaste", encode(f)));
 Attr onProjCut(Msg m) = event("cut", handler("projCut", encode(m)));
 Attr onProjCopy(Msg m) = event("copy", handler("projCopy", encode(m)));
 
-alias RCtx = tuple[list[int] sel, str buffer];
+alias RCtx = tuple[list[int] sel, str buffer, Ide ide, set[Span] related];
 
 @synopsis{Render the tree of the editor state.}
-void renderEd(Config cfg, Ed e) {
-  renderTree(cfg, <rawPath(e.focus), e.buffer>, current(e), [], false);
+void renderEd(Config cfg, Ed e, Ide ideInfo = ide(), SelInfo sel = selInfo()) {
+  renderTree(cfg, <rawPath(e.focus), e.buffer, ideInfo, sel.related>, current(e), [], false);
+}
+
+@synopsis{Classes and attributes showing analysis results on the node at `path`.}
+tuple[str, list[Attr]] decoration(RCtx ctx, list[int] path) {
+  Ide i = ctx.ide;
+  if (!i.active || path notin i.spans) return <"", []>;
+  Span s = i.spans[path];
+  if (i.paths[s] != path) return <"", []>; // decorate only the outermost node of a chain
+  str cls = "";
+  list[Attr] attrs = [];
+  if (just(str k) := severityAt(i, s)) {
+    cls += " diag diag-<k>";
+    attrs += [title(intercalate("\n", [ m.msg | Message m <- sort(toList(i.messages[s])) ]))];
+  }
+  if (s in ctx.related) cls += " related";
+  return <cls, attrs>;
 }
 
 @synopsis{The text at the left (`first`) or right edge of a tree, used to decide on spacing.}
@@ -78,6 +100,9 @@ void renderTree(Config cfg, RCtx ctx, Tree t, list[int] path, bool nested) {
   list[Attr] common = [onProjClick(clickMsg(path))] + (isSel ? [attribute("data-text", yieldWithHoles(t))] : []);
   str extra = cfg.nodeClass(cfg, t);
   if (extra != "") extra = " " + extra;
+  <dcls, dattrs> = decoration(ctx, path);
+  extra += dcls;
+  common += dattrs;
 
   if (isHoleLike(t) || isEmptyContainer(t)) {
     str kind = isErrorToken(t) ? "error" : (isHole(t) ? "hole" : "list empty");
@@ -177,7 +202,7 @@ void palette(Config cfg, Ed e) {
   });
 }
 
-void keyHelp() {
+void keyHelp(bool analysis = false) {
   div(class("proj-keys"), () {
     h2("Keys");
     for (<str k, str d> <- [
@@ -193,7 +218,8 @@ void keyHelp() {
         <"Esc", "clear buffer">,
         <"Home", "select all">,
         <"⌘Z / ⌘⇧Z", "undo / redo">,
-        <"⌘C ⌘X ⌘V", "copy, cut, paste text">]) {
+        <"⌘C ⌘X ⌘V", "copy, cut, paste text">]
+        + (analysis ? [<"F12", "go to definition">, <"F8 / ⇧F8", "next / previous problem">] : [])) {
       div(() { kbd(k); text(" <d>"); });
     }
   });
@@ -225,10 +251,11 @@ void header(str title, Ed e) {
   });
 }
 
-void bottom(Config cfg, Ed e) {
+void bottom(Config cfg, Ed e, Ide ideInfo = ide()) {
   Tree t = current(e);
   str src = yieldWithHoles(t);
   div(class("proj-bottom"), () {
+    if (ideInfo.active) problemsPanel(ideInfo);
     div(() {
       div(class("proj-status"), () {
         text("Text ");
@@ -252,17 +279,114 @@ void bottom(Config cfg, Ed e) {
   });
 }
 
-void editorView(Config cfg, str title, Ed e) {
-  div(class("proj"), () {
+/*
+ * Analysis panels
+ */
+
+str snippet(Ide i, list[int] path) {
+  str x = yieldWithHoles(nodeAt(i, path));
+  return size(x) > 40 ? x[..37] + "..." : x;
+}
+
+str position(Ide i, list[int] path) {
+  Tree n = nodeAt(i, path);
+  return n.src? ? "<n.src.begin.line>:<n.src.begin.column + 1>" : "";
+}
+
+void messageLine(Message m) {
+  div(class("msg msg-<severity(m)>"), () {
+    span(class("sev"), severity(m));
+    text(" <m.msg>");
+  });
+}
+
+void gotoButton(Ide i, Span s, str label) {
+  if (s in i.paths) {
+    list[int] p = i.paths[s];
+    button(onClick(clickMsg(p)), title(position(i, p)), () {
+      text(label);
+      code(snippet(i, p));
+    });
+  }
+}
+
+void infoPanel(Ide i, SelInfo sel) {
+  div(class("proj-info"), () {
+    h2("Selection");
+    for (Message m <- sel.messages) messageLine(m);
+    for (str h <- sort(toList(sel.hovers))) pre(class("hover"), h);
+    for (Span d <- sort(toList(sel.definitions))) gotoButton(i, d, "definition (F12) ");
+    for (Span r <- sort(toList(sel.references))) gotoButton(i, r, "use ");
+    if (sel.messages == [] && sel.hovers == {} && sel.definitions == {} && sel.references == {}) {
+      div(class("hint"), "no information");
+    }
+  });
+}
+
+void problemsPanel(Ide i) {
+  list[list[int]] ps = problemPaths(i);
+  int n = size(i.messages) + size(i.unplaced);
+  div(class("proj-problems"), () {
+    div(class("proj-status"), () {
+      text("Problems ");
+      if (n == 0) span(class("ok"), "· none");
+      else span(class("bad"), "· <n> (F8 / ⇧F8)");
+    });
+    div(class("list"), () {
+      for (list[int] p <- ps, Message m <- sort(toList(i.messages[i.spans[p]]))) {
+        div(class("problem msg-<severity(m)>"), onClick(clickMsg(p)), () {
+          span(class("pos"), position(i, p));
+          span(class("sev"), severity(m));
+          text(" <m.msg> ");
+          code(snippet(i, p));
+        });
+      }
+      for (Message m <- i.unplaced) {
+        div(class("problem msg-<severity(m)>"), () {
+          span(class("sev"), severity(m));
+          text(" <m.msg>");
+        });
+      }
+    });
+  });
+}
+
+void outlinePanel(Ide i) {
+  void items(list[OutlineItem] its) {
+    ul(() {
+      for (OutlineItem oi <- its) {
+        li(() {
+          if (just(Span s) := oi.at, s in i.paths) {
+            button(class("outline-<oi.kind>"), onClick(clickMsg(i.paths[s])), oi.name);
+          }
+          else {
+            span(class("outline-<oi.kind>"), oi.name);
+          }
+          if (oi.detail != "") small(" <oi.detail>");
+          if (oi.children != []) items(oi.children);
+        });
+      }
+    });
+  }
+  div(class("proj-outline"), () {
+    h2("Outline");
+    items(i.outline);
+  });
+}
+
+void editorView(Config cfg, str title, Ed e, Ide ideInfo = ide(), SelInfo sel = selInfo()) {
+  div(class("proj<ideInfo.active ? " with-analysis" : "">"), () {
     header(title, e);
     div(class("proj-editor"), tabindex(0),
         onProjKey(keyMsg), onProjPaste(pasteMsg), onProjCut(cutMsg()), onProjCopy(cutMsg()), () {
-      renderEd(cfg, e);
+      renderEd(cfg, e, ideInfo = ideInfo, sel = sel);
     });
     div(class("proj-side"), () {
+      if (ideInfo.active) infoPanel(ideInfo, sel);
       palette(cfg, e);
-      keyHelp();
+      if (ideInfo.outline != []) outlinePanel(ideInfo);
+      keyHelp(analysis = ideInfo.active);
     });
-    bottom(cfg, e);
+    bottom(cfg, e, ideInfo = ideInfo);
   });
 }

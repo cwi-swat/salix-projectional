@@ -34,7 +34,8 @@ Symbol strip(label(_, Symbol s)) = strip(s);
 Symbol strip(conditional(Symbol s, _)) = strip(s);
 default Symbol strip(Symbol s) = s;
 
-bool isLayoutSym(Symbol s) = layouts(_) := strip(s);
+@synopsis{Layout, and empty sequences `()` (used for follow restrictions), are present in trees but not edited.}
+bool isLayoutSym(Symbol s) = layouts(_) := strip(s) || \empty() := strip(s);
 
 bool isLitSym(Symbol s) = lit(_) := strip(s) || cilit(_) := strip(s);
 
@@ -167,12 +168,15 @@ Symbol sortOf(amb({Tree a, *_})) = sortOf(a);
 default Symbol sortOf(Tree t) = \empty();
 
 bool isLexical(Tree t) = appl(prod(Symbol d, _, _), _) := t && isLexSym(d);
-bool isLayout(Tree t) = appl(prod(Symbol d, _, _), _) := t && isLayoutSym(d);
+bool isLayout(Tree t) {
+  if (appl(regular(\empty()), _) := t) return true;
+  return appl(prod(Symbol d, _, _), _) := t && isLayoutSym(d);
+}
 bool isLiteral(Tree t) = appl(prod(Symbol d, _, _), _) := t && isLitSym(d);
 
 @synopsis{Structural arguments are what the editor navigates: everything but layout, literals and characters.}
 bool isStructural(Tree t) {
-  if (char(_) := t) return false;
+  if (char(_) := t || appl(regular(\empty()), _) := t) return false;
   if (appl(prod(Symbol d, _, _), _) := t) {
     return !isLayoutSym(d) && !isLitSym(d) && \empty() !:= strip(d);
   }
@@ -405,6 +409,7 @@ Tree argTemplate(GrammarInfo g, Symbol s0) {
   Symbol s = strip(s0);
   switch (s) {
     case layouts(_): return layoutTree(g, s);
+    case \empty(): return appl(regular(\empty()), []);
     case lit(str x): return litTree(x);
     case cilit(str x): return cilitTree(x);
     case seq(list[Symbol] ss): return appl(regular(s), [ argTemplate(g, x) | Symbol x <- ss ]);

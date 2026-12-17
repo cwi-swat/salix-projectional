@@ -25,8 +25,13 @@ The demo (`salix::project::demo::Demo`) can be started with `demo()` from a REPL
 `java -cp rascal-0.43.0.jar:salix-core-0.3.0.jar org.rascalmpl.shell.RascalShell salix::project::demo::Demo`
 from the project root.
 
-Tests: run `salix::project::Tests` (39 tests of the editing model) and `salix::project::TestsApp`
-(the Salix app, driven by messages as `salix.js` sends them) in the same way.
+The tiny-ql demo with type checking and name resolution (`salix::project::demo::ql::QLDemo`)
+starts with `qlDemo()` (port 9079), or headless in the same way; see
+[Hooking up analyses](#hooking-up-analyses-type-checkers-name-resolvers-).
+
+Tests: run `salix::project::Tests` (40 tests of the editing model), `salix::project::TestsApp`
+(the Salix app, driven by messages as `salix.js` sends them) and `salix::project::demo::ql::TestsQL`
+(14 tests of the analysis hookup) in the same way.
 
 ## Modules
 
@@ -36,8 +41,9 @@ Tests: run `salix::project::Tests` (39 tests of the editing model) and `salix::p
 | `Zipper` | Trees with a selection (the paper's `SubTree`), navigation, `kill`, `promote` |
 | `Edit` | Editor state `Ed`, `EditOp`s, the `Config`, token rules (insert, enter, reduce, brackets) |
 | `View` | Generic Salix rendering of parse trees, palette, panels |
-| `Editor` | The Salix app: model with undo/redo, update, page, web app, `serveEditor`, `editFile` |
-| `Project` | Facade: the whole public API |
+| `Analysis` | Running LSP language services (checkers, resolvers, outliners) on edited trees |
+| `Editor` | The Salix app: model with undo/redo and analysis results, update, page, web app, `serveEditor`, `editFile` |
+| `Project` | Facade: the public API (import `Analysis` as well for its helpers) |
 | `projectional.js/.css` | Client-side event decoders (keys, clicks, clipboard) and styles |
 
 ## From the paper to Rascal parse trees
@@ -125,6 +131,50 @@ cfg.custom = Maybe[Ed] (Config c, EditOp op, Ed e) {
 The editing model runs without any UI: `apply(cfg, op, initEd(tree))`, and `current(ed)` is the
 edited parse tree.
 
+## Hooking up analyses (type checkers, name resolvers, ...)
+
+Analyses are given as the `LanguageService`s of Rascal's language-parametric LSP support
+(`util::LanguageServer`, from rascal-lsp), so the services of a language's textual IDE can be
+reused unchanged:
+
+```rascal
+import salix::project::Project;
+import salix::project::Analysis;   // Services, checker(...), resolver(...), ...
+
+s = serveEditor(cfg, tree, |http://localhost:9079|,
+      an = analyses(services = { analysis(mySummarizer), documentSymbol(myOutliner) }));
+// or: editFile(#start[Form], file, host, services = {...})
+```
+
+| Service | Used for |
+|---|---|
+| `analysis`, `build` (`Summary`) | messages (wavy underlines, tooltips, Problems panel), hovers/documentation, definitions, references |
+| `documentSymbol` | the Outline panel (click to select) |
+| `hover`, `definition`, `references` (`Focus`) | asked about the selection |
+
+`checker(set[Message] (Tree))`, `resolver(rel[loc,loc] (Tree))`, `documenter(rel[loc,str] (Tree))` and
+`outliner(...)` make services from plain functions. Other services (code lenses, rename, completion,
+...) are ignored.
+
+How it works. Edited trees have no source locations and change on every edit, while analyses
+report locations. So after every change of the tree, each node gets a synthetic `src` location in
+a virtual source text: the yield, with holes shown as `‹Sort›` (`analyses(origin = ...)` sets its
+URI, e.g. the edited file). The services run on that tree; every location they report is mapped
+back to the node with exactly that location (the outermost one of a chain), or else to the
+smallest enclosing node. Messages about other files are listed but not placed. Analyses run on
+incomplete trees as well: patterns over holes simply do not match. Exceptions are caught and
+listed as problems (`analyses(atHoles = false)` hides messages about holes).
+
+In the editor, the Selection panel shows the messages, hovers, definitions and uses of the selected
+node, and its definition and all uses of that definition are highlighted. F12 goes to the
+definition, F8 and Shift-F8 to the next and previous problem (`analyses(keymap = ...)`).
+
+The demo hooks up the type checker (`Check.rsc`) and name resolver (`Resolve.rsc`) of
+[tiny-ql](https://github.com/cwi-swat/tiny-ql), copied unchanged to `demo/ql` apart from module
+names; `demo/ql/Services.rsc` is the summarizer and outliner of tiny-ql's `IDE.rsc`. Note that the
+editor's grammar is reified in a module that imports only `Syntax`, so that the checker's internal
+`Type` alternative `*unknown*` is not offered for editing.
+
 ## Keys
 
 Typing enters tokens; Tab/Shift-Tab next/previous hole; arrows: siblings (←→), parent/first child
@@ -133,6 +183,7 @@ delete selection; Alt-↑ promote; Escape clear buffer; Home select all; Cmd/Ctr
 Cmd/Ctrl-Shift-Z redo; Cmd/Ctrl-C/X/V copy, cut and paste text (pasted text that parses as the
 expected sort is inserted as a tree; otherwise it is entered as if typed). The palette on the
 right lists the productions that can be inserted at (or wrapped around) the selection.
+With analyses: F12 go to definition, F8 / Shift-F8 next / previous problem.
 
 ## Limitations and notes
 
@@ -146,4 +197,7 @@ right lists the productions that can be inserted at (or wrapped around) the sele
   `salix::Node::toHtml` does not escape text or attribute values.
 - Rascal interpreter pitfalls met along the way: `t.args` on a tree of a concrete list type skips
   separators (use pattern matching, see `argsOf`); `||` inside `all(...)` backtracks over both
-  disjuncts; `node`, `all`, `num` are reserved words.
+  disjuncts; `node`, `all`, `num`, `o` (composition) are reserved words.
+- `util::LanguageServer` and `salix::project::Zipper` both declare an alias `Focus`, so no
+  module should import both and use `Focus`; `Project` therefore does not extend `Analysis`.
+- Analyses rerun on every change of the tree (not on keystrokes that only fill the token buffer).

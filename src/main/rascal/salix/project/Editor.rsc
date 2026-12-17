@@ -16,6 +16,10 @@ Import `salix::project::Edit` as well to customize the `Config`.
 
 Or edit a file in place: `editFile(#start[Program], |project://my/prog.txt|, |http://localhost:9050|)`.
 The file is written whenever the edited tree has no holes.
+
+Type checkers, name resolvers etc. are hooked up as Rascal LSP language services
+(see `salix::project::Analysis`): `serveEditor(cfg, t, host, an = analyses(services = {...}))`,
+or `editFile(..., services = {...})`.
 }
 module salix::project::Editor
 
@@ -23,6 +27,7 @@ import salix::project::Edit;
 import salix::project::Grammar;
 import salix::project::Zipper;
 import salix::project::View;
+import salix::project::Analysis;
 
 import salix::App;
 import salix::Core;
@@ -37,10 +42,29 @@ import String;
 import util::Webserver;
 import Content;
 
-@synopsis{The editor state, with histories for undo and redo.}
-alias Model = tuple[Ed ed, list[Ed] past, list[Ed] future];
+@synopsis{The editor state, with histories for undo and redo, and what the analyses found.}
+alias Model = tuple[Ed ed, list[Ed] past, list[Ed] future, Ide ide, SelInfo sel];
 
-Model initModel(Tree t) = <initEd(t), [], []>;
+@synopsis{How the editor runs language analyses (see `salix::project::Analysis`).}
+data Analyses = analyses(
+  Services services = {},                     // LSP language services: checkers, resolvers, outliners, ...
+  loc origin = |projectional:///editor|,       // the location analyses see as the source of the tree
+  bool atHoles = true,                         // report messages about holes
+  Maybe[IdeOp] (str) keymap = defaultIdeKeymap
+);
+
+Model initModel(Tree t, Analyses an = analyses()) = analyzeModel(an, <initEd(t), [], [], ide(), selInfo()>);
+
+@synopsis{Rerun the analyses on the tree, and update what is known about the selection.}
+Model analyzeModel(Analyses an, Model m) {
+  m.ide = analyze(an.services, current(m.ed), origin = an.origin, atHoles = an.atHoles);
+  return selectionModel(an, m);
+}
+
+Model selectionModel(Analyses an, Model m) {
+  m.sel = selectionInfo(an.services, m.ide, rawPath(m.ed.focus));
+  return m;
+}
 
 @synopsis{Map a message from the UI to an edit operation, using the configured keymap.}
 Maybe[EditOp] toEditOp(Config cfg, Msg msg) {
@@ -81,13 +105,22 @@ Model step(Config cfg, EditOp op, Model m) {
   return m;
 }
 
-Model update(Config cfg, Msg msg, Model m, void(Tree) onChange) {
+Model update(Config cfg, Msg msg, Model m, void(Tree) onChange, Analyses an = analyses()) {
+  if (keyMsg(str k) := msg, an.services != {}, just(IdeOp op) := an.keymap(k)) {
+    if (just(list[int] p) := ideTarget(op, m.ide, m.sel, rawPath(m.ed.focus))) {
+      msg = clickMsg(p);
+    }
+    else {
+      return m;
+    }
+  }
   if (just(EditOp op) := toEditOp(cfg, msg)) {
     Model n = step(cfg, op, m);
     if (current(n.ed) != current(m.ed)) {
       onChange(current(n.ed));
+      return analyzeModel(an, n);
     }
-    return n;
+    return selectionModel(an, n);
   }
   return m;
 }
@@ -112,10 +145,10 @@ void projIndex(str myTitle, str appId, void() block) {
 
 @synopsis{A Salix app editing `initial` according to the configuration.}
 SalixApp[Model] projectionalApp(Config cfg, Tree initial, str appId = "projectional",
-    str title = "Projectional editor", void(Tree) onChange = void(Tree _) { return; }) {
-  Model init() = initModel(initial);
-  void view(Model m) = projIndex(title, appId, () { editorView(cfg, title, m.ed); });
-  Model upd(Msg msg, Model m) = update(cfg, msg, m, onChange);
+    str title = "Projectional editor", void(Tree) onChange = void(Tree _) { return; }, Analyses an = analyses()) {
+  Model init() = initModel(initial, an = an);
+  void view(Model m) = projIndex(title, appId, () { editorView(cfg, title, m.ed, ideInfo = m.ide, sel = m.sel); });
+  Model upd(Msg msg, Model m) = update(cfg, msg, m, onChange, an = an);
   return makeApp(appId, init, view, upd);
 }
 
@@ -143,8 +176,8 @@ str escapedHtml(Node n, bool raw = false) {
 
 @synopsis{The web app: the first page is served with proper escaping, the rest by Salix.}
 App[Model] projectionalWebApp(Config cfg, Tree initial, str appId = "projectional",
-    str title = "Projectional editor", void(Tree) onChange = void(Tree _) { return; }) {
-  SalixApp[Model] app = projectionalApp(cfg, initial, appId = appId, title = title, onChange = onChange);
+    str title = "Projectional editor", void(Tree) onChange = void(Tree _) { return; }, Analyses an = analyses()) {
+  SalixApp[Model] app = projectionalApp(cfg, initial, appId = appId, title = title, onChange = onChange, an = an);
   App[Model] salixWebApp = webApp(app, |project://salix-projectional/src/main/rascal|);
   Response serveRequest(Request req) {
     if (get("/") := req) {
@@ -158,19 +191,20 @@ App[Model] projectionalWebApp(Config cfg, Tree initial, str appId = "projectiona
 
 @synopsis{Serve an editor on `host`; returns functions to start and stop serving.}
 tuple[void () serve, void () stop] serveEditor(Config cfg, Tree initial, loc host,
-    str title = "Projectional editor", void(Tree) onChange = void(Tree _) { return; })
-  = standalone(host, projectionalWebApp(cfg, initial, title = title, onChange = onChange));
+    str title = "Projectional editor", void(Tree) onChange = void(Tree _) { return; }, Analyses an = analyses())
+  = standalone(host, projectionalWebApp(cfg, initial, title = title, onChange = onChange, an = an));
 
 @synopsis{The tree to start editing a symbol with: the parse of the empty string if possible, otherwise a hole.}
 Tree emptyTree(Config cfg, Symbol s) = (just(Tree t) := cfg.g.parseAs(s, "")) ? t : hole(s);
 
 @synopsis{Edit a file projectionally. The file is written back whenever the tree is complete (has no holes).}
-tuple[void () serve, void () stop] editFile(type[&T<:Tree] grammar, loc file, loc host, Config cfg = defaultConfig(grammar)) {
+tuple[void () serve, void () stop] editFile(type[&T<:Tree] grammar, loc file, loc host, Config cfg = defaultConfig(grammar),
+    Services services = {}) {
   Tree initial = exists(file) ? parse(grammar, file) : emptyTree(cfg, grammar.symbol);
   void save(Tree t) {
     if (!hasHoles(t)) {
       writeFile(file, "<t>");
     }
   }
-  return serveEditor(cfg, initial, host, title = file.file, onChange = save);
+  return serveEditor(cfg, initial, host, title = file.file, onChange = save, an = analyses(services = services, origin = file));
 }

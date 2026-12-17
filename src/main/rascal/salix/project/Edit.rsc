@@ -344,12 +344,27 @@ Maybe[Ed] lexicalRule(Config cfg, str w, Ed e) {
 alias Seed = tuple[Tree tree, list[int] path];
 
 Maybe[Seed] lexicalSeed(Config cfg, Symbol slot, str w) {
+  // First parse the token as a sort that fits the slot, so the grammar's disambiguation decides
+  // (e.g. `true` is a `Bool` and not an `Id` when `var: Id \ "true"` rejects it).
+  list[Symbol] sorts = sort([ s | Symbol s <- chainReach(cfg.g, slot), sort(_) := s || \parameterized-sort(_, _) := s ],
+    bool (Symbol a, Symbol b) { return chainLength(cfg, slot, a) < chainLength(cfg, slot, b); });
+  for (Symbol s <- sorts, just(Tree t) := cfg.g.parseAs(s, w), isTokenTree(t), just(list[ChainStep] steps) := chainPath(cfg.g, slot, sortOf(t))) {
+    return just(<wrapChain(cfg.g, steps, t), [ 0 | _ <- steps ]>);
+  }
   list[Symbol] ts = sort(toList(tokenSorts(cfg.g, slot)),
     bool (Symbol a, Symbol b) { return chainLength(cfg, slot, a) < chainLength(cfg, slot, b); });
   for (Symbol ts0 <- ts, just(Tree lt) := cfg.g.parseAs(ts0, w), just(list[ChainStep] steps) := chainPath(cfg.g, slot, ts0)) {
     return just(<wrapChain(cfg.g, steps, lt), [ 0 | _ <- steps ]>);
   }
   return nothing();
+}
+
+@synopsis{A single token: (chains around) a lexical or a production of only literals.}
+bool isTokenTree(Tree t) {
+  while (appl(Production p, _) := t, isChainProd(p), [Tree k] := kids(t)) {
+    t = k;
+  }
+  return kids(t) == [];
 }
 
 Focus descend(Focus f, list[int] path) = canon(( f | rawChild(it, n) | int n <- path ));
@@ -384,7 +399,8 @@ Maybe[Seed] leadingSeed(Config cfg, Symbol slot, str w, set[Symbol] visited, int
     }
     if (just(<Tree st, list[int] sp>) := sub, just(list[ChainStep] steps) := chainPath(cfg.g, slot, s)) {
       Tree t = fillFirst(cfg, p, st);
-      found += [<d + size(steps), <wrapChain(cfg.g, steps, t), [ 0 | _ <- steps ] + [0] + sp>>];
+      // prefer short chains, then the shortest production: switchProd grows it when more is typed
+      found += [<(d + size(steps)) * 1000 + size(nonLayout(p)), <wrapChain(cfg.g, steps, t), [ 0 | _ <- steps ] + [0] + sp>>];
     }
   }
   if (found == []) return nothing();

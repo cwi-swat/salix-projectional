@@ -11,8 +11,13 @@ Import this module to get the whole public API:
 * `editFile(#start[Program], file, host)` edits a file, writing it back whenever it is complete;
 * `projectionalApp` / `projectionalWebApp` give the Salix app to embed elsewhere;
 * `initEd`, `apply`, and `current` run the editing model without a UI.
+* `analyses(services = ...)` hooks up type checkers, name resolvers, outliners etc., given as
+  Rascal LSP language services (`util::LanguageServer`); see `salix::project::Analysis`.
+  (Import `salix::project::Analysis` to use its helpers; it is not extended here, because
+  `util::LanguageServer`'s `Focus` would clash with `salix::project::Zipper`'s.)
 
-See `README.md` for the design, and `salix::project::demo::Demo` for an example.
+See `README.md` for the design, `salix::project::demo::Demo` for an example, and
+`salix::project::demo::ql::QLDemo` for an example with type checking and name resolution.
 }
 module salix::project::Project
 

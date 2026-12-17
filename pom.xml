@@ -36,6 +36,11 @@
       <artifactId>salix-core</artifactId>
       <version>0.3.0</version>
     </dependency>
+    <dependency>
+      <groupId>org.rascalmpl</groupId>
+      <artifactId>rascal-lsp</artifactId>
+      <version>2.23.0</version>
+    </dependency>
   </dependencies>
 
   <build>

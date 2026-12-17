@@ -39,7 +39,7 @@ test bool appRoundTrip() {
 
   // find the handle of the keydown event of the editor, as salix.js would
   switchTo(appId);
-  Node v = render(<initEd(initial), [], []>, void(Model m) { editorView(cfg, "", m.ed); });
+  Node v = render(initModel(initial), void(Model m) { editorView(cfg, "", m.ed); });
   switchFrom(appId);
   int keyId = findHandle(v, "keydown", "proj-editor");
 

@@ -2,7 +2,8 @@
  * Client-side support for salix-projectional editors.
  *
  * Registers event decoders on a Salix instance:
- *  - projKey:   keydown -> "C-M-S-Key" strings (C = ctrl/cmd, M = alt, S = shift for non-printables);
+ *  - projKey:   keydown -> "C-M-S-Key" strings (C = ctrl/cmd, M = alt, S = shift for non-printables),
+ *               function keys other than F8 and F12 are left to the browser;
  *               default browser behavior is prevented for keys sent to the server.
  *  - projClick: click that does not bubble to enclosing nodes.
  *  - projPaste: paste -> the clipboard text.
@@ -12,6 +13,9 @@
 
 // Keys left to the browser when pressed with ctrl/cmd (clipboard is handled through events).
 const PROJ_BROWSER_KEYS = ['c', 'x', 'v', 'a', 'r', 'l', 't', 'w', 'q', 'n', '+', '-', '=', '0'];
+
+// Function keys sent to the server (go to definition, next/previous problem).
+const PROJ_SERVER_FKEYS = ['F8', 'F12'];
 
 function projSelectionText() {
 	const sel = document.querySelector('.proj-editor .sel');
@@ -36,7 +40,8 @@ function installProjectional(salix) {
 			if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Dead', 'Unidentified'].includes(k)) return;
 			const cmd = e.ctrlKey || e.metaKey;
 			if (cmd && PROJ_BROWSER_KEYS.includes(k.toLowerCase())) return;
-			if (/^F[0-9]+$/.test(k)) return;
+			// function keys go to the browser, except those of the analysis keymap (F8, F12)
+			if (/^F[0-9]+$/.test(k) && !PROJ_SERVER_FKEYS.includes(k)) return;
 			const name = (cmd ? 'C-' : '') + (e.altKey ? 'M-' : '')
 				+ (e.shiftKey && k.length > 1 ? 'S-' : '') + k;
 			e.preventDefault();
@@ -75,7 +80,7 @@ function projAfterRender() {
 	const editor = document.querySelector('.proj-editor');
 	if (!editor) return;
 	const active = document.activeElement;
-	if (!active || active === document.body || active.closest('.proj-palette')) {
+	if (!active || active === document.body || active.closest('.proj-side') || active.closest('.proj-bottom')) {
 		editor.focus({preventScroll: true});
 	}
 	const sel = editor.querySelector('.sel');

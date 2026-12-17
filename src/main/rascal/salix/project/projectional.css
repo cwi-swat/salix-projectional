@@ -172,3 +172,58 @@ body {
 .proj-status .ok { color: #0b7a55; }
 .proj-status .bad { color: #b42318; }
 .proj-msg { color: #b42318; }
+
+/* Analysis results */
+
+.proj-editor .diag { text-decoration: underline wavy; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.proj-editor .diag-error { text-decoration-color: #d92d20; }
+.proj-editor .diag-warning { text-decoration-color: #dc8a00; }
+.proj-editor .diag-info { text-decoration-color: #2e6fd8; }
+.proj-editor .related { background: #fff3c4; border-radius: 3px; box-shadow: 0 0 0 1px #f0d36b; }
+
+.proj.with-analysis .proj-bottom { grid-template-columns: 1fr 1fr 1fr; }
+
+.proj-info .msg, .proj-problems .problem { margin: 2px 0; }
+.sev { font-size: .8em; font-weight: 600; text-transform: uppercase; }
+.msg-error .sev { color: #d92d20; }
+.msg-warning .sev { color: #b26b00; }
+.msg-info .sev { color: #2e6fd8; }
+.proj-info pre.hover {
+  white-space: pre-wrap;
+  background: #f5f7fa;
+  border: 1px solid #dde1e7;
+  border-radius: 4px;
+  padding: 4px 6px;
+  margin: 3px 0;
+}
+.proj-info button, .proj-outline button {
+  font: inherit;
+  border: 1px solid #dde1e7;
+  border-radius: 4px;
+  background: #fafbfc;
+  margin: 2px 0;
+  padding: 2px 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.proj-info button { display: block; width: 100%; }
+.proj-info button:hover, .proj-outline button:hover { background: #eef3fd; border-color: #8fb0ef; }
+.proj-info code, .proj-problems code { font-size: .9em; color: #3d4556; }
+.proj-info .hint { color: #5b6475; font-style: italic; }
+
+.proj-problems .list {
+  background: white;
+  border: 1px solid #dde1e7;
+  border-radius: 6px;
+  padding: .4em .6em;
+  margin: .3em 0 0;
+  max-height: 9em;
+  overflow: auto;
+}
+.proj-problems .problem[onclick], .proj-problems .problem { cursor: pointer; }
+.proj-problems .problem:hover { background: #eef3fd; }
+.proj-problems .pos { color: #5b6475; font-family: ui-monospace, monospace; margin-right: .5em; }
+
+.proj-outline ul { list-style: none; margin: 0; padding-left: 1em; }
+.proj-outline > ul { padding-left: 0; }
+.proj-outline button { border-color: transparent; background: none; padding: 1px 4px; }
